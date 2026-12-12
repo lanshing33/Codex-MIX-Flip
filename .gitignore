@@ -1,0 +1,17 @@
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keypass
+.env*
+local.properties
+*.zip
+*.log
+__pycache__/
+build/
+tmp/
+.codex/
+node_modules/
