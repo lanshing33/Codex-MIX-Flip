@@ -14,7 +14,7 @@ public class Main extends Activity {
  volatile boolean dead;
  android.net.Uri shared;
  android.speech.tts.TextToSpeech tts;
- boolean speechReady;
+ volatile boolean speechReady;
  String project="";
  byte[] exporting;
  void note(String s){runOnUiThread(()->Toast.makeText(Main.this,s,Toast.LENGTH_SHORT).show());}
@@ -85,6 +85,9 @@ public class Main extends Activity {
  void incomingShare(){
   Intent i=getIntent();
   if(!pageReady)return;
+  if("local.cx.mobile.TASKS".equals(i.getAction())){
+   setIntent(new Intent());js("if(!modal.open)dashboard()");return;
+  }
   if(Intent.ACTION_ASSIST.equals(i.getAction())){setIntent(new Intent());js("input.focus()");web.requestFocus();web.postDelayed(()->getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(web,0),250);return;}
   if(Intent.ACTION_PROCESS_TEXT.equals(i.getAction())){
    CharSequence t=i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
@@ -127,12 +130,18 @@ public class Main extends Activity {
    try{startForegroundService(new Intent(Main.this,Runner.class));}
    catch(Exception e){note("请在前台重新连接");js("offline()");}
   });}
+  @JavascriptInterface public boolean alertsEnabled(){return getSystemService(NotificationManager.class).areNotificationsEnabled();}
+  @JavascriptInterface public boolean canSpeak(){return speechReady;}
   @JavascriptInterface public void voice(){runOnUiThread(()->{
    try{startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,"free_form"),43);}
-   catch(Exception e){note("请安装系统语音识别服务");}
+   catch(Exception e){
+    web.requestFocus();js("input.focus()");
+    web.postDelayed(()->getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(web,0),240);
+    note("系统缺少语音识别服务，请点输入法的麦克风");
+   }
   });}
   @JavascriptInterface public void speak(String text){runOnUiThread(()->{
-   if(!speechReady){note("语音引擎尚未就绪");return;}
+   if(!speechReady){note("请在语音与系统集成中配置朗读引擎");return;}
    tts.stop();for(int i=0;i<text.length();i+=3000)tts.speak(text.substring(i,Math.min(i+3000,text.length())),1,null,"cx"+i);
   });}
   @JavascriptInterface public void importImage(String folder){runOnUiThread(()->{
@@ -140,6 +149,8 @@ public class Main extends Activity {
   });}
   @JavascriptInterface public void system(String action){runOnUiThread(()->{
    try{
+    if(action.equals("tts")){startActivity(new Intent("com.android.settings.TTS_SETTINGS"));return;}
+    if(action.equals("ime")){startActivity(new Intent("android.settings.INPUT_METHOD_SETTINGS"));return;}
     if(action.equals("quiet")){tts.stop();return;}
     if(action.equals("assist")){android.app.role.RoleManager roles=getSystemService(android.app.role.RoleManager.class);
      if(roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)&&!roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT))

@@ -40,6 +40,7 @@ function dashboard(){
   if(run)entry('停止此任务',()=>stopRun(x),'stop')
  }
  if(!count)el(inside,'p',paused?'已暂停派发，恢复后继续。':'当前没有运行中的任务');
+ if(!Phone.alertsEnabled())entry('打开任务通知',()=>Phone.system('notifications'),'prefs','当前关闭');
  entry('刷新状态',()=>online?transmit({t:'sync'}):connect(),'refresh');
  entry('重新连接',()=>{sheet.close();connect()},'refresh');
  if(!count&&online&&!Object.values(queues).some(q=>q.length))entry('退出后台服务',()=>{sheet.close();transmit({t:'exit'})},'close');
@@ -48,7 +49,7 @@ function dashboard(){
 }
 function systemMenu(){
  openSheet('语音与系统集成',menu);
- for(const [label,action] of [['选择默认数字助理','assist'],['任务通知','notifications'],['悬浮球权限','overlay'],['显示或关闭悬浮球','bubble'],['添加快捷设置磁贴','tile'],['添加桌面小组件','widget'],['停止朗读','quiet']])entry(label,()=>Phone.system(action),'prefs');
+ for(const [label,action] of [['选择默认数字助理','assist'],[Phone.alertsEnabled()?'任务通知 · 已开启':'任务通知 · 已关闭','notifications'],['输入法与语音输入','ime'],[Phone.canSpeak()?'朗读引擎 · 已就绪':'配置朗读引擎','tts'],['悬浮球权限','overlay'],['显示或关闭悬浮球','bubble'],['添加快捷设置磁贴','tile'],['添加桌面小组件','widget'],['停止朗读','quiet']])entry(label,()=>Phone.system(action),'prefs');
  entry('自动朗读',()=>{settings.read=!settings.read;appearance();systemMenu()},'check',settings.read?'开启':'关闭');
  el(inside,'p','语音识别和朗读使用系统提供的服务。外屏会随可用窗口自动调整。')
 }
@@ -59,7 +60,7 @@ function enqueue(){
 }
 $('#enqueue').onclick=enqueue;$('#tasks').onclick=dashboard;
 $('#steer').onclick=()=>{if(input.value.trim()&&runs[cur.uid])request('steer',{runId:runs[cur.uid].runId,text:input.value.trim()})};
-$('#voice').onclick=()=>Phone.voice();
+$('#voice').onclick=()=>{input.focus();Phone.voice()};
 function dictated(s){fill(input.value+s)}
 function sharedImage(){waitingImage=true;if(online)acceptImage()}
 function acceptImage(){

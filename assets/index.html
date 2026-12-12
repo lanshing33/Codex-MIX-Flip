@@ -53,6 +53,14 @@ article{font-size:var(--font,16px)}article.user{margin-bottom:2px}article.user s
 #actions button{background:var(--surface)}#voice{min-width:36px;padding:0 5px;margin-bottom:5px}
 .kw{color:var(--accent);font-weight:bold}.lit{color:var(--warn)}.formula{font-family:serif;font-style:italic;padding:0 4px}
 @media(max-height:510px),(max-width:345px){#symbol,aside,#controls svg,header strong{display:none}header,footer{padding:4px 8px}#controls{gap:3px;padding:0;flex-wrap:nowrap;overflow:auto}#controls button{min-height:32px;padding:0 6px}#welcome{padding:0}h1{font-size:19px;margin:4px}textarea{max-height:64px}#foot{padding:0 4px}#sheet{max-height:96dvh}main{padding:0 10px}#actions button{min-height:30px}article{padding:4px 0}}
+@media(max-width:290px){
+ header{gap:2px;padding:1px 3px}header button{min-width:34px;min-height:36px;padding:0 4px}
+ #state{font-size:12px}#actions{overflow:auto;gap:3px}#actions button{flex-shrink:0;padding:0 7px;font-size:12px}
+ form{gap:1px;padding:3px}#attach,#voice,#send{min-width:31px;width:31px;height:36px;min-height:36px;margin:0;padding:0}
+ textarea{padding:7px 4px;font-size:14px}#foot{font-size:11px}#controls{max-height:32px}#controls button{flex-shrink:0}
+ #sheet,#drawer{padding:0 9px 9px}dialog{padding:12px}dialog nav{gap:4px}dialog nav button{padding:0 8px}
+}
+@media(max-height:320px){header{padding:0 5px}#controls,#foot{display:none}header button{min-height:32px}footer{padding:2px 5px}#actions{overflow:auto}}
 </style>
 <header><button id="history" data-i="menu" aria-label="历史对话"></button><strong>Codex</strong><button id="state">连接中</button><button id="new" data-i="new" aria-label="新对话"></button><button id="more" aria-label="更多"></button></header>
 <main><section id="welcome"><div id="symbol" data-i="terminal"></div><h1>想完成什么任务？</h1><button id="project"></button><aside>

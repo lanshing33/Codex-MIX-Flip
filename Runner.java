@@ -32,7 +32,7 @@ public class Runner extends Service {
  Notification build(String text,boolean ongoing){
   return new Notification.Builder(this,ongoing?"work":"alerts").setSmallIcon(android.R.drawable.stat_notify_sync)
    .setContentTitle("Codex 终端").setContentText(text).setVisibility(Notification.VISIBILITY_PRIVATE)
-   .setContentIntent(open(this)).setAutoCancel(!ongoing).setOngoing(ongoing).build();
+   .setContentIntent(PendingIntent.getActivity(this,2,new Intent(this,Main.class).setAction("local.cx.mobile.TASKS").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).setAutoCancel(!ongoing).setOngoing(ongoing).build();
  }
  public int onStartCommand(Intent i,int flags,int id){
   startForeground(1,build("正在连接工作台",true));
@@ -45,7 +45,12 @@ public class Runner extends Service {
    JSONObject runs=j.getJSONObject("runs");int n=0;
    java.util.Iterator<String> it=runs.keys();
    while(it.hasNext())if("等待确认".equals(runs.getJSONObject(it.next()).optString("phase")))n++;
-   nm.notify(1,build("执行中 "+runs.length()+" · 等待确认 "+n,true));
+   JSONObject queue=j.getJSONObject("queues");int backlog=0;
+   java.util.Iterator<String> keys=queue.keys();
+   while(keys.hasNext())backlog+=queue.getJSONArray(keys.next()).length();
+   String label="执行 "+runs.length()+" · 待确认 "+n+(j.optBoolean("paused")?" · 暂停排队 ":" · 排队 ")+backlog;
+   nm.notify(1,build(label,true));
+   if(bubble!=null)new Handler(Looper.getMainLooper()).post(()->{if(bubble instanceof Button)((Button)bubble).setText(runs.length()>0?"▶ "+runs.length():">_");});
    if(n>waiting)nm.notify(2,build("有操作等待确认，请解锁后查看",false));
    if(n==0)nm.cancel(2);
    waiting=n;
