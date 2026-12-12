@@ -1,0 +1,1 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/launch" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:background="#06334D" android:textColor="#FFFFFF" android:text="打开 Codex" android:textSize="17sp"/>

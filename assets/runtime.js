@@ -1,0 +1,111 @@
+'use strict';
+let runs={},queues={},retries=0,retryTimer,closing=false,waitingImage=false;
+const unique=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+const isRunning=x=>!!(runs[x.uid]||queues[x.uid]?.length||x.sending);
+for(const x of sessions)delete x.sending;
+function highlight(p,s){
+ for(const part of s.split(/("[^"\n]*"|'[^'\n]*'|\b(?:def|class|return|let|const|function|import|if|else|for|while|try|catch|from|async|await|true|false|None|public|void|new|int|String|var)\b|\b\d+(?:\.\d+)?\b)/g).entries()){
+  if(part[0]%2)el(p,'span',part[1],/^["'\d]/.test(part[1])?'lit':'kw');else p.append(document.createTextNode(part[1]))
+ }
+}
+function mathText(p,s){
+ for(const [i,t] of s.split(/(\$\$[^$]+\$\$|\$[^$\n]+\$|\\\(.+?\\\)|\\\[.+?\\\])/g).entries()){
+  if(!(i%2)){p.append(document.createTextNode(t));continue}
+  const m=el(p,'span','','formula'),symbols={pi:'π',alpha:'α',beta:'β',theta:'θ',sum:'∑',int:'∫',to:'→',infty:'∞',times:'×',le:'≤',ge:'≥',ne:'≠',forall:'∀',exists:'∃'};
+  const v=t.slice(t.startsWith('$')&&!t.startsWith('$$')?1:2,t.startsWith('$')&&!t.startsWith('$$')?-1:-2).replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g,'($1)⁄($2)').replace(/\\sqrt\{([^{}]+)\}/g,'√($1)').replace(/\\([a-z]+)/g,(a,k)=>symbols[k]||a);
+  for(const [j,a] of v.split(/([_^](?:\{[^{}]+\}|.))/g).entries())if(j%2)el(m,a[0]==='^'?'sup':'sub',a.slice(1).replace(/^\{|\}$/g,''));else m.append(document.createTextNode(a))
+ }
+}
+function syncCurrent(){
+ busy=isRunning(cur);pending=[...(runs[cur.uid]?.pending||[])];
+ if(!pending.length)modal.close();
+ if(pending.length&&!modal.open){sheet.close();drawer.close();panel.close();confirmNext()}
+}
+function stopRun(x){
+ question('停止任务','将中断本轮并取消该对话的排队消息。已完成的文件操作会保留。','停止',()=>{
+  for(const j of queues[x.uid]||[])transmit({t:'cancel',uid:x.uid,qid:j.qid});
+  if(runs[x.uid])transmit({t:'stop',uid:x.uid})
+ },dashboard)
+}
+function dashboard(){
+ openSheet('运行管理',null,'runs');
+ const count=Object.keys(runs).length;
+ row(inside,online?'服务已连接':'已断开',count+' / 3');
+ for(const x of sessions.filter(isRunning)){
+  const run=runs[x.uid],jobs=queues[x.uid]||[];
+  entry(titleOf(x),()=>{sheet.close();show(x)},'terminal',run?.phase||'排队中');
+  el(inside,'small',projectName(x)+' · '+(run?Math.floor((Date.now()-run.started)/1000)+' 秒 · ':'')+jobs.length+' 条排队');
+  for(const j of jobs)entry(j.text.slice(0,46),()=>transmit({t:'cancel',qid:j.qid,uid:x.uid}),'close','取消排队');
+  if(run)entry('停止此任务',()=>stopRun(x),'stop')
+ }
+ if(!count)el(inside,'p','当前没有运行中的任务');
+ entry('刷新状态',()=>online?transmit({t:'sync'}):connect(),'refresh');
+ entry('重新连接',()=>{sheet.close();connect()},'refresh');
+ if(!count&&online)entry('退出后台服务',()=>{sheet.close();transmit({t:'exit'})},'close');
+ el(inside,'h3','最近结束');
+ for(const x of sessions.filter(x=>x.outcome&&!isRunning(x)).slice(0,6))entry(titleOf(x),()=>{sheet.close();show(x)},'doc',x.outcome)
+}
+function systemMenu(){
+ openSheet('语音与系统集成',menu);
+ for(const [label,action] of [['选择默认数字助理','assist'],['任务通知','notifications'],['悬浮球权限','overlay'],['显示或关闭悬浮球','bubble'],['添加快捷设置磁贴','tile'],['添加桌面小组件','widget'],['停止朗读','quiet']])entry(label,()=>Phone.system(action),'prefs');
+ entry('自动朗读',()=>{settings.read=!settings.read;appearance();systemMenu()},'check',settings.read?'开启':'关闭');
+ el(inside,'p','语音识别和朗读使用系统提供的服务。外屏会随可用窗口自动调整。')
+}
+function enqueue(){
+ const text=input.value.trim();if(!text||!online)return;
+ if((queues[cur.uid]?.length||0)>=12)return notice('排队已满');
+ request('send',{text,thread:cur.thread,qid:unique(),...chosen()});fill('')
+}
+$('#enqueue').onclick=enqueue;$('#tasks').onclick=dashboard;
+$('#steer').onclick=()=>{if(input.value.trim()&&runs[cur.uid])request('steer',{text:input.value.trim()})};
+$('#voice').onclick=()=>Phone.voice();
+function dictated(s){fill(input.value+s)}
+function sharedImage(){waitingImage=true;if(online)acceptImage()}
+function acceptImage(){
+ waitingImage=false;
+ question('导入分享的图片','复制到当前项目的附件目录，确认发送后才会提交给模型。','导入',()=>{blank();Phone.importImage(pathOf(cur))})
+}
+function offline(){
+ online=false;update();
+ if(!closing&&retries++<4)retryTimer=setTimeout(connect,Math.min(12000,1500*retries))
+}
+function connect(){clearTimeout(retryTimer);closing=false;state.textContent='连接中';Phone.connect()}
+state.onclick=dashboard;
+function receive(d){
+ if(d.t==='bye'){closing=true;Phone.shutdown();return}
+ if(d.t==='hello'){transmit({t:'sync'});return}
+ if(d.t==='ready'){online=true;retries=0;update();if(waitingImage)acceptImage();return}
+ if(d.t==='runs'){
+  runs=d.runs;queues=d.queues;
+  for(const x of sessions)delete x.sending;
+  syncCurrent();update();if(sheet.open&&view==='runs')dashboard();return
+ }
+ if(!d.uid){incoming(d);handle(d);return}
+ const x=sessions.find(a=>a.uid===d.uid);
+ const ack=()=>{if(d.serial)transmit({t:'ack',serial:d.serial})};
+ if(!x||x.seen?.includes(d.serial)){ack();return}
+ const log=(role,text,fields={})=>{const m={role,text,...fields};x.messages.push(m);if(x===cur)draw(m);return m};
+ if(d.t==='started'){delete x.sending;x.outcome='';log('user',d.text,{files:d.files});if(x===cur)scroll()}
+ if(d.t==='thread'){x.thread=d.id;x.model=d.model}
+ if(d.t==='tokens')x.tokens=d.usage;
+ if(d.t==='notice')notice(d.text);
+ if(d.t==='steered'){log('user',d.text);if(x===cur&&input.value.trim()===d.text)fill('')}
+ if(d.t==='routed')log('log',d.model,{label:'本次实际模型'});
+ if(d.t==='output')log('log',d.text,{label:'执行结果'});
+ if(d.t==='message'||d.t==='delta'){
+  let stick=main.scrollHeight-main.clientHeight-main.scrollTop<120;
+  const m=x.messages.find(a=>a.id===d.id)||log('ai','',{id:d.id});
+  m.text=d.t==='delta'?m.text+d.text:d.text;
+  if(x===cur){if(d.t==='message')format(elements.get(m),m.text);else elements.get(m).textContent=m.text;if(stick)scroll()}
+  if(d.t==='delta')return
+ }
+ if(['error','end','stopped'].includes(d.t)){
+  x.outcome={error:'失败',end:'已完成',stopped:'已停止'}[d.t];
+  if(d.t==='error')log('error',d.text);
+  if(d.t==='stopped')log('log','已停止，排队消息已取消',{label:'已停止'});
+  if(settings.read&&d.t==='end'&&x===cur&&!document.hidden&&x.messages.at(-1)?.role==='ai')Phone.speak(x.messages.at(-1).text)
+ }
+ if(d.serial){x.seen=[...(x.seen||[]),d.serial].slice(-64);save();ack()}
+}
+setInterval(()=>{if(busy&&runs[cur.uid])$('#foot').textContent=runs[cur.uid].phase+' · '+Math.floor((Date.now()-runs[cur.uid].started)/1000)+' 秒 · 排队 '+(queues[cur.uid]?.length||0)},1000);
+appearance();show(sessions.find(x=>x.uid&&x.uid===localStorage.active)||{messages:[],project:localStorage.locationPath||''});connect();

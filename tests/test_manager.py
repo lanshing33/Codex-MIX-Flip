@@ -1,0 +1,81 @@
+import json, os, socket, subprocess, sys, tempfile, shutil
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as folder:
+    home=Path(folder)
+    (home/'work').mkdir()
+    for f in ['manager.py','bridge.py']:
+        shutil.copy(root/f,home/f)
+    fake=home/'codex'
+    fake.write_text('#!'+sys.executable+'\n'+"""
+import sys,json
+def send(**d):print(json.dumps(d),flush=True)
+for line in sys.stdin:
+ d=json.loads(line)
+ if 'id' not in d:continue
+ m=d.get('method')
+ result={}
+ if m=='thread/start' or m=='thread/resume':result={'thread':{'id':'test'}}
+ if m=='turn/start':result={'turn':{'id':'turn'}}
+ send(id=d['id'],result=result)
+ if m=='turn/start':
+  send(id=90,method='item/tool/call',params={'tool':'phone_terminal','arguments':{'command':'pwd'}})
+ if m in ['turn/interrupt',None,'thread/compact/start']:
+  send(method='turn/completed',params={'threadId':'test','turn':{'status':'completed'}})
+""")
+    fake.chmod(0o700)
+    env=dict(os.environ,HOME=folder,PATH=folder+':'+os.environ['PATH'])
+    server=socket.socket()
+    server.bind(('127.0.0.1',0))
+    server.listen()
+    server.settimeout(10)
+    def send(t,uid='a',**kw):
+        s.sendall((json.dumps(dict(t=t,uid=uid,**kw))+'\n').encode())
+    def wait(t,match=lambda d:True):
+        for line in stream:
+            d=json.loads(line)
+            if d['t']==t and match(d):return d
+        raise EOFError
+    def connect():
+        global s,stream
+        proc=subprocess.Popen([sys.executable,str(home/'manager.py'),str(server.getsockname()[1]),'test'],env=env,cwd=home)
+        s,_=server.accept()
+        s.settimeout(8)
+        stream=s.makefile()
+        assert stream.readline().strip()=='test'
+        wait('hello')
+        send('sync')
+        wait('ready')
+        return proc
+    p=connect()
+    try:
+        wait('catalog')
+        send('send',text='test')
+        first=wait('started')
+        send('ack',serial=first['serial'])
+        wait('runs',lambda d:d['runs']['a'].get('pending'))
+        send('send',text='next',qid='2')
+        send('send','b',text='parallel')
+        wait('runs',lambda d:len(d['runs'])==2 and d['queues']['a'])
+        send('steer',text='more')
+        assert wait('steered')['text']=='more'
+        stream.close()
+        s.close()
+        connect().wait(timeout=5)
+        assert wait('runs')['runs']['a']['pending'][0]['n']==90
+        send('stop','b')
+        assert wait('stopped')['uid']=='b'
+        send('answer',n=90,ok=True)
+        assert '退出码 0' in wait('output')['text']
+        wait('end')
+        assert wait('started')['text']=='next'
+        wait('runs',lambda d:d['runs']['a'].get('pending'))
+        send('answer',n=90,ok=False)
+        wait('end')
+        send('compact',thread='test',text='compact')
+        wait('end')
+        send('exit')
+        assert p.wait(timeout=5)==0
+        print('PASS parallel queue reconnect approvals steer stop compact exit')
+    finally:
+        if p.poll() is None:p.terminate()
