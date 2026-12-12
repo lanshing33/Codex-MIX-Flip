@@ -1,5 +1,5 @@
 'use strict';
-let runs={},queues={},retries=0,retryTimer,closing=false,waitingImage=false;
+let paused=false,runs={},queues={},retries=0,retryTimer,closing=false,waitingImage=false;
 const unique=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const isRunning=x=>!!(runs[x.uid]||queues[x.uid]?.length||x.sending);
 for(const x of sessions)delete x.sending;
@@ -17,31 +17,32 @@ function mathText(p,s){
  }
 }
 function syncCurrent(){
- busy=isRunning(cur);pending=[...(runs[cur.uid]?.pending||[])];
+ busy=isRunning(cur);pending=(runs[cur.uid]?.pending||[]).map(p=>({...p,runId:runs[cur.uid].runId}));if(modal.open&&modal.dataset.run!==runs[cur.uid]?.runId)modal.close();
  if(!pending.length)modal.close();
  if(pending.length&&!modal.open){sheet.close();drawer.close();panel.close();confirmNext()}
 }
 function stopRun(x){
  question('停止任务','将中断本轮并取消该对话的排队消息。已完成的文件操作会保留。','停止',()=>{
   for(const j of queues[x.uid]||[])transmit({t:'cancel',uid:x.uid,qid:j.qid});
-  if(runs[x.uid])transmit({t:'stop',uid:x.uid})
+  if(runs[x.uid])transmit({t:'stop',uid:x.uid,runId:runs[x.uid].runId})
  },dashboard)
 }
 function dashboard(){
  openSheet('运行管理',null,'runs');
  const count=Object.keys(runs).length;
  row(inside,online?'服务已连接':'已断开',count+' / 3');
+ if(online)entry(paused?'恢复排队任务':'暂停队列',()=>transmit({t:'pause',paused:!paused}),'terminal',paused?'已暂停':'当前任务继续');
  for(const x of sessions.filter(isRunning)){
   const run=runs[x.uid],jobs=queues[x.uid]||[];
-  entry(titleOf(x),()=>{sheet.close();show(x)},'terminal',run?.phase||'排队中');
+  entry(run?titleOf(x):jobs[0]?.text.slice(0,42)||titleOf(x),()=>{sheet.close();show(x)},'terminal',run?.phase||'排队中');
   el(inside,'small',projectName(x)+' · '+(run?Math.floor((Date.now()-run.started)/1000)+' 秒 · ':'')+jobs.length+' 条排队');
   for(const j of jobs)entry(j.text.slice(0,46),()=>transmit({t:'cancel',qid:j.qid,uid:x.uid}),'close','取消排队');
   if(run)entry('停止此任务',()=>stopRun(x),'stop')
  }
- if(!count)el(inside,'p','当前没有运行中的任务');
+ if(!count)el(inside,'p',paused?'已暂停派发，恢复后继续。':'当前没有运行中的任务');
  entry('刷新状态',()=>online?transmit({t:'sync'}):connect(),'refresh');
  entry('重新连接',()=>{sheet.close();connect()},'refresh');
- if(!count&&online)entry('退出后台服务',()=>{sheet.close();transmit({t:'exit'})},'close');
+ if(!count&&online&&!Object.values(queues).some(q=>q.length))entry('退出后台服务',()=>{sheet.close();transmit({t:'exit'})},'close');
  el(inside,'h3','最近结束');
  for(const x of sessions.filter(x=>x.outcome&&!isRunning(x)).slice(0,6))entry(titleOf(x),()=>{sheet.close();show(x)},'doc',x.outcome)
 }
@@ -57,7 +58,7 @@ function enqueue(){
  request('send',{text,thread:cur.thread,qid:unique(),...chosen()});fill('')
 }
 $('#enqueue').onclick=enqueue;$('#tasks').onclick=dashboard;
-$('#steer').onclick=()=>{if(input.value.trim()&&runs[cur.uid])request('steer',{text:input.value.trim()})};
+$('#steer').onclick=()=>{if(input.value.trim()&&runs[cur.uid])request('steer',{runId:runs[cur.uid].runId,text:input.value.trim()})};
 $('#voice').onclick=()=>Phone.voice();
 function dictated(s){fill(input.value+s)}
 function sharedImage(){waitingImage=true;if(online)acceptImage()}
@@ -66,17 +67,18 @@ function acceptImage(){
  question('导入分享的图片','复制到当前项目的附件目录，确认发送后才会提交给模型。','导入',()=>{blank();Phone.importImage(pathOf(cur))})
 }
 function offline(){
+ clearTimeout(retryTimer);
  online=false;update();
  if(!closing&&retries++<4)retryTimer=setTimeout(connect,Math.min(12000,1500*retries))
 }
-function connect(){clearTimeout(retryTimer);closing=false;state.textContent='连接中';Phone.connect()}
+function connect(){online=false;update();clearTimeout(retryTimer);closing=false;state.textContent='连接中';Phone.connect()}
 state.onclick=dashboard;
 function receive(d){
- if(d.t==='bye'){closing=true;Phone.shutdown();return}
+ if(d.t==='bye'){clearTimeout(retryTimer);closing=true;Phone.shutdown();return}
  if(d.t==='hello'){transmit({t:'sync'});return}
  if(d.t==='ready'){online=true;retries=0;update();if(waitingImage)acceptImage();return}
  if(d.t==='runs'){
-  runs=d.runs;queues=d.queues;
+  paused=d.paused;runs=d.runs;queues=d.queues;
   for(const x of sessions)delete x.sending;
   syncCurrent();update();if(sheet.open&&view==='runs')dashboard();return
  }

@@ -55,6 +55,6 @@ function draw(m){
 function add(role,text,extra={}){let m={role,text,...extra};cur.messages.push(m);draw(m);save();if(role==='user'||main.scrollHeight-main.clientHeight-main.scrollTop<230)scroll();return m}
 function show(x){modal.close();cur=x;remember();syncCurrent();input.value=cur.draft||'';sizeInput();elements.clear();chat.replaceChildren();cur.messages.forEach(draw);update();scroll()}
 function transmit(data){Phone.send(JSON.stringify({uid:cur.uid,...data}))}
-function confirmNext(){if(!pending.length)return;let d=pending[0];$('#title').textContent=d.label;$('#command').textContent=d.text;modal.showModal()}
-function decide(ok){let d=pending.shift();if(!d)return;modal.close();add('log',d.text,{label:ok?'已允许 · '+d.label:'已拒绝'});transmit({t:'answer',n:d.n,ok});}
+function confirmNext(){if(!pending.length)return;modal.dataset.run=pending[0].runId;let d=pending[0];$('#title').textContent=d.label;$('#command').textContent=d.text;modal.showModal()}
+function decide(ok){let d=pending.shift();if(!d)return;modal.close();add('log',d.text,{label:ok?'已允许 · '+d.label:'已拒绝'});transmit({t:'answer',runId:d.runId,n:d.n,ok});}
 $('#deny').onclick=()=>decide(false);$('#yes').onclick=()=>decide(true);modal.oncancel=e=>{e.preventDefault();decide(false)};

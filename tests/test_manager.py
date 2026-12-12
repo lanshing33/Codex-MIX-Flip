@@ -50,27 +50,32 @@ for line in sys.stdin:
     p=connect()
     try:
         wait('catalog')
+        send('pause',paused=True)
         send('send',text='test')
+        assert not wait('runs',lambda d:d['queues'].get('a'))['runs']
+        send('pause',paused=False)
         first=wait('started')
         send('ack',serial=first['serial'])
         wait('runs',lambda d:d['runs']['a'].get('pending'))
         send('send',text='next',qid='2')
         send('send','b',text='parallel')
-        wait('runs',lambda d:len(d['runs'])==2 and d['queues']['a'])
-        send('steer',text='more')
+        runs=wait('runs',lambda d:len(d['runs'])==2 and d['queues']['a'])['runs']
+        send('steer',text='more',runId=runs['a']['runId'])
         assert wait('steered')['text']=='more'
         stream.close()
         s.close()
         connect().wait(timeout=5)
         assert wait('runs')['runs']['a']['pending'][0]['n']==90
-        send('stop','b')
+        send('stop','b',runId=runs['b']['runId'])
         assert wait('stopped')['uid']=='b'
-        send('answer',n=90,ok=True)
+        send('answer',n=90,ok=True,runId=runs['a']['runId'])
         assert '退出码 0' in wait('output')['text']
         wait('end')
         assert wait('started')['text']=='next'
-        wait('runs',lambda d:d['runs']['a'].get('pending'))
-        send('answer',n=90,ok=False)
+        current=wait('runs',lambda d:d['runs']['a'].get('pending'))['runs']['a']
+        send('answer',n=90,ok=True,runId=runs['a']['runId'])
+        assert wait('runs')['runs']['a']['pending']
+        send('answer',n=90,ok=False,runId=current['runId'])
         wait('end')
         send('compact',thread='test',text='compact')
         wait('end')

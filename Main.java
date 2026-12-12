@@ -85,7 +85,7 @@ public class Main extends Activity {
  void incomingShare(){
   Intent i=getIntent();
   if(!pageReady)return;
-  if(Intent.ACTION_ASSIST.equals(i.getAction())){setIntent(new Intent());js("input.focus()");return;}
+  if(Intent.ACTION_ASSIST.equals(i.getAction())){setIntent(new Intent());js("input.focus()");web.requestFocus();web.postDelayed(()->getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(web,0),250);return;}
   if(Intent.ACTION_PROCESS_TEXT.equals(i.getAction())){
    CharSequence t=i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
    setIntent(new Intent());if(t!=null&&t.length()<=16000)js("importText("+JSONObject.quote(t.toString())+")");return;
@@ -141,7 +141,10 @@ public class Main extends Activity {
   @JavascriptInterface public void system(String action){runOnUiThread(()->{
    try{
     if(action.equals("quiet")){tts.stop();return;}
-    if(action.equals("assist")){startActivity(new Intent("android.settings.VOICE_INPUT_SETTINGS"));return;}
+    if(action.equals("assist")){android.app.role.RoleManager roles=getSystemService(android.app.role.RoleManager.class);
+     if(roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)&&!roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT))
+      startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT),53);
+     else startActivity(new Intent("android.settings.VOICE_INPUT_SETTINGS"));return;}
     if(action.equals("notifications")){
      if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},52);
      else startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));return;

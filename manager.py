@@ -12,6 +12,7 @@ seq = 0
 client = None
 catalog = None
 limit = 3
+paused = False
 
 def write(sock, data):
     sock.sendall((json.dumps(data, ensure_ascii=False)+'\n').encode())
@@ -62,7 +63,7 @@ def emit(event, uid='', retain=False):
             client = None
 
 def status():
-    emit(dict(t='runs', runs=active, queues=waiting, capacity=limit))
+    emit(dict(t='runs', runs=active, queues=waiting, capacity=limit, paused=paused))
 
 def spawn(uid, command=None):
     local, child = socket.socketpair()
@@ -84,10 +85,10 @@ def retire(uid):
 
 def schedule():
     for uid, jobs in list(waiting.items()):
-        if not jobs or uid in active or len(active) >= limit:
+        if paused or not jobs or uid in active or len(active) >= limit:
             continue
         job = jobs.pop(0)
-        active[uid] = dict(started=int(time.time()*1000), phase='启动中', project=job.get('project',''))
+        active[uid] = dict(runId=uuid.uuid4().hex,started=int(time.time()*1000), phase='启动中', project=job.get('project',''))
         emit(dict(t='started', text=job['text'], files=job.get('files',[]), model=job.get('model'), effort=job.get('effort')),uid,True)
         spawn(uid,job)
     status()
@@ -103,6 +104,7 @@ def finish(uid, data):
     schedule()
 
 def command(d):
+    global paused
     t = d.get('t')
     uid = d.get('uid','')
     if t=='ack':
@@ -114,8 +116,11 @@ def command(d):
         for packet in list(journal.values()):
             emit(packet,packet['uid'])
         status()
+    elif t=='pause':
+        paused=bool(d.get('paused'))
+        schedule()
     elif t=='exit':
-        if not active:
+        if not active and not any(waiting.values()):
             emit(dict(t='bye'))
             return False
         emit(dict(t='notice',text='请先停止运行中的任务'))
@@ -136,6 +141,9 @@ def command(d):
     elif t in ('stop','answer','steer'):
         if uid in active:
             run=active[uid]
+            if d.get('runId')!=run['runId']:
+                status()
+                return True
             if t=='stop':
                 run.pop('pending',None)
                 waiting.pop(uid,None)
@@ -145,6 +153,9 @@ def command(d):
                     return True
                 start(expire,uid,workers[uid][0])
             elif t=='answer':
+                if not any(p['n']==d.get('n') for p in run.get('pending',[])):
+                    status()
+                    return True
                 run['pending']=[p for p in run.get('pending',[]) if p['n']!=d['n']]
                 run['phase']='等待确认' if run['pending'] else '执行中'
             elif workers[uid][2] is not None:
@@ -185,7 +196,7 @@ def main():
             try:
                 source,s,d=events.get(timeout=300)
             except queue.Empty:
-                if not client and not active and not journal:
+                if not client and not active and not journal and not any(waiting.values()):
                     break
                 continue
             if source=='connect':

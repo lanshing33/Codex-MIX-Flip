@@ -24,7 +24,7 @@ try:
             print('Models',len(d['items']),flush=True)
             sent=True
             send('send',text='Do not use tools. Respond only with the word READY.')
-        if t=='runs' and d['runs'].get('probe',{}).get('pending'):send('stop')
+        if t=='runs' and d['runs'].get('probe',{}).get('pending'):send('stop',runId=d['runs']['probe']['runId'])
         if t=='message':print('Reply matched',d['text'].strip()=='READY',flush=True)
         if t in ('error','end','stopped'):
             print(t,flush=True)
