@@ -149,6 +149,11 @@ public class Main extends Activity {
   });}
   @JavascriptInterface public void system(String action){runOnUiThread(()->{
    try{
+    if(action.equals("autostart")){
+     try{startActivity(new Intent("miui.intent.action.OP_AUTO_START").setPackage("com.miui.securitycenter"));}
+     catch(Exception absent){startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:com.termux")));}
+     return;
+    }
     if(action.equals("tts")){startActivity(new Intent("com.android.settings.TTS_SETTINGS"));return;}
     if(action.equals("ime")){startActivity(new Intent("android.settings.INPUT_METHOD_SETTINGS"));return;}
     if(action.equals("quiet")){tts.stop();return;}

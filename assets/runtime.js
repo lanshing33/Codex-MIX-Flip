@@ -1,5 +1,5 @@
 'use strict';
-let paused=false,runs={},queues={},retries=0,retryTimer,closing=false,waitingImage=false;
+let connectionError='',paused=false,runs={},queues={},retries=0,retryTimer,closing=false,waitingImage=false;
 const unique=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const isRunning=x=>!!(runs[x.uid]||queues[x.uid]?.length||x.sending);
 for(const x of sessions)delete x.sending;
@@ -31,6 +31,8 @@ function dashboard(){
  openSheet('运行管理',null,'runs');
  const count=Object.keys(runs).length;
  row(inside,online?'服务已连接':'已断开',count+' / 3');
+ if(!online&&connectionError)el(inside,'p',connectionError);
+ if(!online)entry('Termux 自启动设置',()=>Phone.system('autostart'),'prefs');
  if(online)entry(paused?'恢复排队任务':'暂停队列',()=>transmit({t:'pause',paused:!paused}),'terminal',paused?'已暂停':'当前任务继续');
  for(const x of sessions.filter(isRunning)){
   const run=runs[x.uid],jobs=queues[x.uid]||[];
@@ -67,17 +69,20 @@ function acceptImage(){
  waitingImage=false;
  question('导入分享的图片','复制到当前项目的附件目录，确认发送后才会提交给模型。','导入',()=>{blank();Phone.importImage(pathOf(cur))})
 }
-function offline(){
+function offline(reason=''){
+ connectionError=reason;
  clearTimeout(retryTimer);
  online=false;update();
- if(!closing&&retries++<4)retryTimer=setTimeout(connect,Math.min(12000,1500*retries))
+ if(!closing&&reason)$('#foot').textContent=reason;
+ if(sheet.open&&view==='runs')dashboard();
+ if(!closing&&retries++<4)retryTimer=setTimeout(()=>connect(true),Math.min(12000,1500*retries))
 }
-function connect(){online=false;update();clearTimeout(retryTimer);closing=false;state.textContent='连接中';Phone.connect()}
+function connect(automatic=false){if(automatic!==true)retries=0;online=false;update();clearTimeout(retryTimer);closing=false;state.textContent='连接中';Phone.connect()}
 state.onclick=dashboard;
 function receive(d){
  if(d.t==='bye'){clearTimeout(retryTimer);closing=true;Phone.shutdown();return}
  if(d.t==='hello'){transmit({t:'sync'});return}
- if(d.t==='ready'){online=true;retries=0;update();if(waitingImage)acceptImage();return}
+ if(d.t==='ready'){connectionError='';online=true;retries=0;update();if(waitingImage)acceptImage();return}
  if(d.t==='runs'){
   paused=d.paused;runs=d.runs;queues=d.queues;
   for(const x of sessions)delete x.sending;

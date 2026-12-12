@@ -83,6 +83,7 @@ public class Runner extends Service {
  public void onDestroy(){session++;closeLink();if(bubble!=null)toggle();current=null;super.onDestroy();}
  void start(int count){
   String key=UUID.randomUUID().toString(),base="/data/data/com.termux/files/",k="com.termux.RUN_COMMAND_";
+  String failure="连接已断开，点按重连";
   try(ServerSocket srv=new ServerSocket(0,3,InetAddress.getByName("127.0.0.1"))){
    if(count!=session)return;
    listener=srv;srv.setSoTimeout(20000);
@@ -90,7 +91,9 @@ public class Runner extends Service {
    cmd.putExtra(k+"PATH",base+"usr/bin/python");
    cmd.putExtra(k+"ARGUMENTS",new String[]{base+"home/manager.py",""+srv.getLocalPort(),key});
    cmd.putExtra(k+"WORKDIR",base+"home/work");cmd.putExtra(k+"BACKGROUND",true);
-   startService(cmd);
+   // Termux 0.118.3 promotes RunCommandService in onCreate and onStartCommand.
+   // A plain startService is rejected when the Termux process is cold.
+   if(startForegroundService(cmd)==null)throw new IllegalStateException("Termux unavailable");
    while(session==count){
     try(Socket c=srv.accept()){
      c.setSoTimeout(2500);BufferedReader in=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"));
@@ -106,7 +109,12 @@ public class Runner extends Service {
      break;
     }
    }
-  }catch(Exception e){android.util.Log.w("CxMobile","Connection failed: "+e.getClass().getSimpleName());}
-  finally{if(count==session){writer=null;Main m=screen;if(m!=null)m.js("offline()");nm.notify(1,build("连接中断，点按重连",true));}}
+  }catch(Exception e){
+   if(e instanceof SocketTimeoutException)failure="等待 Termux 超时，请检查自启动权限和管理脚本";
+   else if(e instanceof SecurityException)failure="请检查 Termux 执行权限和外部命令设置";
+   else if(e instanceof IllegalStateException)failure="系统限制启动 Termux，请在前台重连并检查自启动设置";
+   if(count==session)android.util.Log.w("CxMobile","Connection failed: "+e.getClass().getSimpleName());
+  }
+  finally{if(count==session){writer=null;Main m=screen;if(m!=null)m.js("offline("+JSONObject.quote(failure)+")");nm.notify(1,build(failure,true));}}
  }
 }

@@ -1,6 +1,6 @@
 # Codex MIX Flip 1.0
 
-独立 Android 客户端，连接运行在本机 Termux 的 Codex CLI。界面为简体中文。面向 Android 11 及以上系统，在小米 MIX Flip 上开发。版本名称统一为 1.0，内部 versionCode 为 4，以便相同签名的旧测试版覆盖升级。
+独立 Android 客户端，连接运行在本机 Termux 的 Codex CLI。界面为简体中文。面向 Android 11 及以上系统，在小米 MIX Flip 上开发。版本名称统一为 1.0，内部 versionCode 为 5，以便相同签名的旧测试版覆盖升级。
 
 ## 使用
 
@@ -22,7 +22,8 @@ mkdir -p ~/work
 install -m 600 bridge.py manager.py ~/
 ```
 
-4. 安装自己签名的 APK，允许执行 Termux 命令。在系统集成页面按需开启通知等权限。更新脚本前先在运行管理中退出服务。
+4. 小米澎湃 OS 请在「自启动管理」中允许 Termux 自启动。客户端通过前台服务唤起 Termux 的 RunCommandService，连接时可以直接打开 Codex。若连接超时，点标题栏状态进入运行管理查看诊断和自启动设置。
+5. 安装自己签名的 APK，允许执行 Termux 命令。在系统集成页面按需开启通知等权限。更新脚本前先在运行管理中退出服务。
 
 ## 构建及测试
 
