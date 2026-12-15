@@ -72,7 +72,7 @@ function prefs(){
  group('外观','theme',[['','跟随系统'],['light','浅色'],['dark','深色']],'');
  group('对话字号','font',[[14,'小'],[16,'标准'],[18,'大'],[20,'特大']],16);
  group('回车键','enter',[[false,'换行'],[true,'发送']],false);
- el(inside,'p','按 Ctrl + Enter 发送，Shift + Enter 换行。');el(inside,'small','Codex 终端 1.1.1 · 本机 Termux')
+ el(inside,'p','按 Ctrl + Enter 发送，Shift + Enter 换行。');el(inside,'small','Codex 终端 1.2 · 本机 Termux')
 }
 function menu(){
  openSheet('更多');
@@ -144,10 +144,11 @@ function incoming(d){
 }
 function submit(text,files=[],retry=false){
  if(!online||busy||(!text&&!files.length))return;
+ if(paused){notice('队列已暂停，请先恢复');dashboard();return}
  let cfg=chosen();if(!retry){cur.files=[];cur.draft='';input.value='';sizeInput()}
  input.blur();text=text||'请查看附件并简要说明内容。';sessions=[cur,...sessions.filter(x=>x!==cur)];cur.updated=Date.now();cur.archived=false;
  if(cfg.model){cur.choice=cur.model=cfg.model;cur.level=cfg.effort}
- const access=takeAccess();cur.sending=true;save();busy=true;update();request('send',{text,files,thread:cur.thread,qid:unique(),...cfg,...access})
+ const access=takeAccess();save();dispatchMessage({text,files,thread:cur.thread,qid:unique(),...cfg,...access})
 }
 $('#query').oninput=historyList;$('#history').onclick=()=>{archived=false;$('#query').value='';historyList();drawer.showModal();$('#close').focus()};
 $('#new').onclick=()=>blank();$('#close').onclick=()=>drawer.close();$('#more').onclick=menu;$('#attach').onclick=addFile;

@@ -57,7 +57,7 @@ final class RootShell {
     if(g.run!=null)revoke(id);
    }
   }
-  if(t.equals("end")||t.equals("stopped")||t.equals("error"))revoke(key);
+  if(t.equals("rejected")||t.equals("end")||t.equals("stopped")||t.equals("error"))revoke(key);
   if(!t.equals("rootExec"))return false;
   Grant g=grants.get(key);String n=j.getString("n"),cmd=j.getString("text");
   if(g==null||!g.uid.equals(j.optString("uid"))||!j.getString("runId").equals(g.run)||

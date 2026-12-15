@@ -10,15 +10,20 @@ with tempfile.TemporaryDirectory() as folder:
     fake.write_text('#!'+sys.executable+'\n'+"""
 import sys,json
 def send(**d):print(json.dumps(d),flush=True)
+missing=False
 for line in sys.stdin:
  d=json.loads(line)
  if 'id' not in d:continue
  m=d.get('method')
  result={}
  if m=='thread/start' or m=='thread/resume':result={'thread':{'id':'test'}}
- if m=='turn/start':result={'turn':{'id':'turn'}}
- send(id=d['id'],result=result)
  if m=='turn/start':
+  result={'turn':{'id':'turn'}}
+  missing=d['params']['input'][0]['text']=='lost-end'
+ if m=='thread/read':
+  result={'thread':{'turns':[{'id':'turn','status':'completed','items':[]}]}}
+ send(id=d['id'],result=result)
+ if m=='turn/start' and not missing:
   send(id=90,method='item/tool/call',params={'tool':'phone_terminal','arguments':{'command':'pwd'}})
  if m in ['turn/interrupt',None,'thread/compact/start']:
   send(method='turn/completed',params={'threadId':'test','turn':{'status':'completed'}})
@@ -106,6 +111,19 @@ for line in sys.stdin:
         assert not r['root'] and not r['auto']
         send('answer',n=90,ok=False,runId=r['runId'])
         wait('end')
+        send('send',text='lost-end',qid='lost')
+        wait('started',lambda d:d['qid']=='lost')
+        send('send',text='after-lost-end',qid='second',root=True,dual=True,auto=True)
+        wait('runs',lambda d:d['queues'].get('a'))
+        s.settimeout(22)
+        assert wait('end')['qid']=='lost'
+        assert wait('started')['dual']
+        req=wait('rootExec')
+        assert req['qid']=='second'
+        send('rootResult',n=90,runId=req['runId'],authorized=True,code=0,text='verified')
+        assert wait('end')['qid']=='second'
+        send('status')
+        assert not wait('runs')['runs']
         send('exit')
         assert p.wait(timeout=5)==0
         print('PASS parallel queue reconnect approvals steer stop compact auto simulated-root denial reset exit')

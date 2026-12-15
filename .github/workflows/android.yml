@@ -16,6 +16,7 @@ jobs:
       - name: Verify and compile
         run: |
           for script in assets/*.js; do node --check "$script"; done
+          node tests/queue.js
           python3 tests/test_manager.py
           javac -d "$RUNNER_TEMP" RootWorkspace.java tests/RootWorkspaceTest.java
           java -cp "$RUNNER_TEMP" local.cx.mobile.RootWorkspaceTest

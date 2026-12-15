@@ -1,6 +1,6 @@
 import sys,os,socket,json,subprocess,signal,threading,queue,tempfile
 from pathlib import Path
-import base64,re,stat,shlex
+import base64,re,stat,shlex,time
 home=Path.home()
 work=home/'work'
 os.chdir(work)
@@ -104,7 +104,7 @@ def req(method,**params):
  seq+=1;calls[seq]=method;rpc(id=seq,method=method,params=params)
 tool=dict(type='function',name='phone_terminal',description='Run a shell command in the current phone project with the user-selected execution profile. Use for files, shell and tests.',inputSchema=dict(type='object',properties={'command':{'type':'string'}},required=['command'],additionalProperties=False))
 instructions='请默认用简体中文。设备是安卓，Linux bubblewrap 沙箱不可用。需要执行命令、处理文件、测试时优先使用 phone_terminal，由客户端按本次设置执行。不要自行提权、读取密钥或修改审批策略。工作目录为 ~/work。'
-def run(n,cmd):
+def run(n,cmd,termux_root):
  global active
  with tempfile.TemporaryFile() as f:
   args=['bash','-c',cmd]
@@ -131,19 +131,43 @@ def run(n,cmd):
 def result(n,ok,text):
  rpc(id=n,result=dict(success=ok,contentItems=[dict(type='inputText',text=text)]))
 current=None;turn=None;pending={};active=None;prompt='';stopped=False;retries=0
-catalog={};selection={};models=[];rooted=automatic=termux_root=False
+catalog={};selection={};models=[];rooted=automatic=termux_root=dual=False
 def send_catalog():
- global catalog
+ global catalog,catalog_ready
+ catalog_ready=True
  catalog={a['model']:a['levels'] for a in models}
  ui('catalog',items=models)
+def complete(info):
+ global turn
+ turn=None;pending.clear();err=info.get('error') or {}
+ if stopped or info.get('status')=='interrupted':ui('stopped')
+ elif err or info.get('status')=='failed':ui('error',text=err.get('message','任务失败')[:500])
+ else:ui('end')
 def ask():
  if stopped:ui('end');return
  if compact:req('thread/compact/start',threadId=current)
  else:req('turn/start',threadId=current,input=prompt,**selection)
+started_at=last_probe=last_event=time.monotonic()
+catalog_ready=has_job=False
 try:
  req('initialize',clientInfo=dict(name='cx_phone',title='手机工作台',version='1.0.0'),capabilities=dict(experimentalApi=True))
  while True:
-  src,d=bus.get()
+  try:src,d=bus.get(timeout=1)
+  except queue.Empty:src,d='tick',{}
+  now=time.monotonic()
+  if src=='tick':
+   if not catalog_ready and now-started_at>60:
+    ui('error',text='模型列表加载超时，请重连');break
+   if has_job and not turn and now-started_at>90:
+    ui('error',text='任务启动超时，请检查连接');break
+   if turn and not pending and now-last_probe>10 and now-last_event>8:
+    if 'thread/read' in calls.values():
+     if now-last_probe>45:
+      ui('error',text='服务未响应，请核实上一轮结果');break
+    else:
+     last_probe=now
+     req('thread/read',threadId=current,includeTurns=True)
+   continue
   if src=='quit':break
   if src=='retry':
    if stopped:ui('end')
@@ -171,12 +195,17 @@ try:
      req('turn/steer',threadId=current,expectedTurnId=turn,input=makeinput(steering,[]))
     else:ui('notice',text='当前轮次尚未开始或已经结束')
    elif d['t'] in ('send','compact'):
+    has_job=True;started_at=time.monotonic()
     compact=d['t']=='compact'
     rooted=not compact and d.get('root') is True
     termux_root=rooted and d.get('viaTermux') is True
+    dual=rooted and d.get('dual') is True
     automatic=not compact and d.get('auto') is True
     policy='本轮 phone_terminal 使用 Android Root 系统 sh。不要嵌套 su。' if rooted else '本轮 phone_terminal 使用 Termux 普通身份和 Bash。'
     policy+='本轮自动批准命令和文件操作，可连续工作至完成。' if automatic else '终端命令需用户逐次确认。'
+    if dual:
+     policy='本轮 phone_terminal 在项目目录以 Android UID 0 执行。默认应用 Root，route 参数可选 app 或 termux。'+('自动执行。' if automatic else '逐条确认。')
+     tool['inputSchema']['properties']['route']=dict(type='string',enum=['app','termux'])
     selection={}
     if d.get('model'):
      if d['model'] not in catalog or (d.get('effort') and d['effort'] not in catalog[d['model']]):
@@ -191,7 +220,9 @@ try:
     stopped=False;tid=d.get('thread');retries=0
     if tid and tid==current:ask()
     else:
-     kw=dict(cwd=str(work),approvalPolicy='on-request',sandbox='workspace-write',developerInstructions=instructions.replace('~/work',str(work))+policy)
+     engineering=dual and automatic
+     context='请默认用简体中文。工作目录为 ~/work，使用 phone_terminal 操作手机。' if engineering else instructions
+     kw=dict(cwd=str(work),approvalPolicy='never' if engineering else 'on-request',sandbox='danger-full-access' if engineering else 'workspace-write',developerInstructions=context.replace('~/work',str(work))+policy)
      if selection:kw['model']=selection['model']
      if tid:req('thread/resume',threadId=tid,**kw)
      else:req('thread/start',dynamicTools=[tool],**kw)
@@ -212,8 +243,9 @@ try:
    elif d['t']=='answer' and d['n'] in pending:
     n=d['n'];m,x=pending.pop(n);yes=d['ok'] and not stopped
     if m=='item/tool/call':
-     if yes and rooted and not termux_root:result(n,False,'Root 执行通道未就绪')
-     elif yes:threading.Thread(target=run,args=(n,x),daemon=True).start()
+     use_termux=termux_root or (dual and d.get('useTermux') is True)
+     if yes and rooted and not use_termux:result(n,False,'Root 执行通道未就绪')
+     elif yes:threading.Thread(target=run,args=(n,x,use_termux),daemon=True).start()
      else:result(n,False,'用户拒绝了该命令，请停止此操作。')
     elif m=='mcpServer/elicitation/request':rpc(id=n,result=dict(action='accept' if yes else 'decline',content={} if yes else None))
     else:rpc(id=n,result=dict(decision='accept' if yes else 'decline'))
@@ -221,6 +253,14 @@ try:
   m=d.get('method');x=d.get('params') or {};n=d.get('id')
   if not m:
    action=calls.pop(n,None);r=d.get('result') or {}
+   if action=='thread/read':
+    turns=(r.get('thread') or {}).get('turns') or []
+    latest=next((v for v in reversed(turns) if v.get('id')==turn),None)
+    if latest and latest.get('status') in ('completed','failed','interrupted'):
+     for item in latest.get('items',[]):
+      if item.get('type')=='agentMessage':ui('message',id=item['id'],text=item['text'])
+     complete(latest)
+    continue
    if action=='turn/steer':
     if 'error' in d:ui('notice',text='引导失败，草稿已保留')
     else:ui('steered',text=steering)
@@ -256,23 +296,21 @@ try:
    if m=='item/tool/call' and x.get('tool')=='phone_terminal':
     cmd=x['arguments']['command']
     if not cmd or len(cmd)>16000 or '\0' in cmd or stopped:result(n,False,'命令无效或任务已结束');continue
-    pending[n]=(m,cmd);ui('confirm',n=n,kind='terminal',label='Root · 超级用户命令' if rooted else '普通 · 运行终端命令',text=cmd)
+    pending[n]=(m,cmd);ui('confirm',n=n,kind='terminal',route=x['arguments'].get('route','app') if dual else 'default',label='Root · 超级用户命令' if rooted else '普通 · 运行终端命令',text=cmd)
    elif m in ['item/commandExecution/requestApproval','item/fileChange/requestApproval','mcpServer/elicitation/request']:
     pending[n]=(m,x);ui('confirm',n=n,kind='interactive' if m.startswith('mcpServer/') else 'operation',label='确认操作',text=x.get('command') or x.get('message') or json.dumps(x,ensure_ascii=False))
    elif m=='item/permissions/requestApproval':rpc(id=n,result=dict(permissions=x.get('permissions',{}) if automatic and not stopped else {},scope='turn'))
    else:rpc(id=n,error=dict(code=-32601,message='Unavailable on mobile'))
    continue
   if not current or x.get('threadId')!=current:continue
+  last_event=time.monotonic()
   if m=='turn/started':turn=x['turn']['id']
   if m=='thread/tokenUsage/updated':ui('tokens',thread=current,usage=x['tokenUsage'])
   if m=='model/rerouted':ui('routed',model=x.get('toModel'))
   if m=='item/agentMessage/delta':ui('delta',id=x['itemId'],text=x['delta'])
   if m=='item/completed' and x['item']['type']=='agentMessage':ui('message',id=x['item']['id'],text=x['item']['text'])
-  if m=='turn/completed':
-   turn=None;pending.clear();err=x['turn'].get('error')
-   if stopped or x['turn'].get('status')=='interrupted':ui('stopped')
-   elif err:ui('error',text=err.get('message','任务失败')[:500])
-   else:ui('end')
+  if m=='turn/completed' and (not turn or x['turn'].get('id',turn)==turn):
+   complete(x['turn'])
 except (BrokenPipeError,ConnectionResetError):pass
 finally:
  if active and active.poll() is None:os.killpg(active.pid,signal.SIGKILL)

@@ -55,10 +55,37 @@ function systemMenu(){
  entry('自动朗读',()=>{settings.read=!settings.read;appearance();systemMenu()},'check',settings.read?'开启':'关闭');
  el(inside,'p','语音识别和朗读使用系统提供的服务。外屏会随可用窗口自动调整。')
 }
+const outbox=new Map();
+function dispatchMessage(job){
+ const x=cur;
+ x.sending=job.qid;
+ outbox.set(job.qid,{x,job});
+ syncCurrent();update();
+ request('send',job);
+ setTimeout(()=>{if(outbox.has(job.qid)&&online)transmit({t:'sync'})},4000);
+ setTimeout(()=>{if(outbox.has(job.qid))settle(job.qid,'未收到回执，请核实任务状态后再发送')},12000)
+}
+function settle(qid,error){
+ const item=outbox.get(qid);if(!item)return;
+ const {x,job}=item;outbox.delete(qid);
+ if(x.sending===qid)delete x.sending;
+ if(error){
+  x.draft=[job.text,x.draft].filter(Boolean).join('\n');
+  x.files=[...new Set([...(job.files||[]),...(x.files||[])])];
+  if(cur===x){input.value=x.draft;sizeInput()}
+  save();notice(error)
+ }
+ syncCurrent();update()
+}
+function refreshRuns(){if(online&&(busy||Object.keys(runs).length))transmit({t:'status'})}
+setInterval(refreshRuns,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&online)transmit({t:'sync'})});
 function enqueue(){
  const text=input.value.trim();if(!text||!online)return;
  if((queues[cur.uid]?.length||0)>=12)return notice('排队已满');
- request('send',{text,thread:cur.thread,qid:unique(),...chosen(),...takeAccess()});paintAccess();fill('')
+ if(paused){notice('队列已暂停，请先恢复');dashboard();return}
+ if(cur.sending)return notice('正在等待发送回执');
+ dispatchMessage({text,thread:cur.thread,qid:unique(),...chosen(),...takeAccess()});fill('')
 }
 $('#enqueue').onclick=enqueue;$('#tasks').onclick=dashboard;
 $('#steer').onclick=()=>{if(input.value.trim()&&runs[cur.uid])request('steer',{runId:runs[cur.uid].runId,text:input.value.trim()})};
@@ -83,9 +110,11 @@ function receive(d){
  if(d.t==='bye'){clearTimeout(retryTimer);closing=true;Phone.shutdown();return}
  if(d.t==='hello'){transmit({t:'sync'});return}
  if(d.t==='ready'){connectionError='';online=true;retries=0;update();if(waitingImage)acceptImage();return}
+ if(d.t==='accepted')return;
+ if(d.t==='rejected'){settle(d.qid,d.text);return}
  if(d.t==='runs'){
   paused=d.paused;runs=d.runs;queues=d.queues;
-  for(const x of sessions)delete x.sending;
+  for(const r of [...Object.values(runs),...Object.values(queues).flat()])settle(r.qid);
   syncCurrent();update();if(sheet.open&&view==='runs')dashboard();return
  }
  if(!d.uid){incoming(d);handle(d);return}
@@ -93,7 +122,7 @@ function receive(d){
  const ack=()=>{if(d.serial)transmit({t:'ack',serial:d.serial})};
  if(!x||x.seen?.includes(d.serial)){ack();return}
  const log=(role,text,fields={})=>{const m={role,text,...fields};x.messages.push(m);if(x===cur)draw(m);return m};
- if(d.t==='started'){delete x.sending;x.outcome='';log('user',d.text,{files:d.files});if(d.root||d.auto)log('log','本轮授权 · '+profileName(d),{label:profileName(d)});if(x===cur)scroll()}
+ if(d.t==='started'){if(outbox.has(d.qid)&&!runs[x.uid])runs[x.uid]={qid:d.qid,phase:'启动中',started:Date.now(),...d};settle(d.qid);x.outcome='';log('user',d.text,{files:d.files});if(d.root||d.auto)log('log','本轮授权 · '+profileName(d),{label:profileName(d)});if(x===cur)scroll()}
  if(d.t==='thread'){x.thread=d.id;x.model=d.model}
  if(d.t==='tokens')x.tokens=d.usage;
  if(d.t==='notice')notice(d.text);
@@ -109,6 +138,10 @@ function receive(d){
   if(d.t==='delta')return
  }
  if(['error','end','stopped'].includes(d.t)){
+  const active=runs[x.uid];
+  if(active&&(d.runId?active.runId===d.runId:active.qid===d.qid))delete runs[x.uid];
+  if(queues[x.uid])queues[x.uid]=queues[x.uid].filter(j=>j.qid!==d.qid);
+  settle(d.qid);syncCurrent();update();
   x.outcome={error:'失败',end:'已完成',stopped:'已停止'}[d.t];
   if(d.t==='error')log('error',d.text);
   if(d.t==='stopped')log('log','已停止，排队消息已取消',{label:'已停止'});
@@ -116,5 +149,5 @@ function receive(d){
  }
  if(d.serial){x.seen=[...(x.seen||[]),d.serial].slice(-64);save();ack()}
 }
-setInterval(()=>{if(busy&&runs[cur.uid])$('#foot').textContent=runs[cur.uid].phase+' · '+Math.floor((Date.now()-runs[cur.uid].started)/1000)+' 秒 · 排队 '+(queues[cur.uid]?.length||0)},1000);
+setInterval(()=>{if(online&&busy&&runs[cur.uid])$('#foot').textContent=runs[cur.uid].phase+' · '+Math.floor((Date.now()-runs[cur.uid].started)/1000)+' 秒 · 排队 '+(queues[cur.uid]?.length||0)},1000);
 appearance();show(sessions.find(x=>x.uid&&x.uid===localStorage.active)||{messages:[],project:localStorage.locationPath||''});connect();

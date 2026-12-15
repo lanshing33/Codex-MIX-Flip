@@ -8,8 +8,8 @@ function save(){try{Phone.storeHistory(JSON.stringify(sessions))}catch{$('#foot'
 function update(){controls();paint();paintAccess();
  send.innerHTML=icon(busy?'stop':'send');send.disabled=!online;send.setAttribute('aria-label',busy?'停止':'发送');
  $('#actions').hidden=!busy;
- state.textContent=online?(busy?(runs[cur.uid]?.phase||'排队中'):(Object.keys(runs).length?'运行 '+Object.keys(runs).length:'已就绪')):'点击重连';
- $('#foot').textContent=busy?'正在处理…':'';
+ state.textContent=online?(busy?(runs[cur.uid]?.phase||(paused?'队列已暂停':cur.sending?'发送中':'排队中')):(Object.keys(runs).length?'运行 '+Object.keys(runs).length:'已就绪')):'点击重连';
+ $('#foot').textContent=busy?(paused&&!runs[cur.uid]?'队列已暂停，点上方状态恢复':cur.sending?'正在发送…':'正在处理…'):'';
  $('#welcome').hidden=cur.messages.length>0
 }
 function back(){if(sheet.open){previous();return true}if(panel.open){panel.close();return true}if(modal.open){decide(false);return true}if(drawer.open){drawer.close();return true}return false}

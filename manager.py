@@ -88,10 +88,13 @@ def schedule():
         if paused or not jobs or uid in active or len(active) >= limit:
             continue
         job = jobs.pop(0)
-        profile=dict(viaTermux=job.get('viaTermux') is True and job.get('root') is True,root=job.get('root') is True and job['t']=='send',auto=job.get('auto') is True and job['t']=='send',qid=job.get('qid',''))
+        profile=dict(dual=job.get('dual') is True and job.get('root') is True,viaTermux=job.get('viaTermux') is True and job.get('root') is True,root=job.get('root') is True and job['t']=='send',auto=job.get('auto') is True and job['t']=='send',qid=job.get('qid',''))
         active[uid] = dict(**profile,runId=uuid.uuid4().hex,started=int(time.time()*1000), phase='启动中', project=job.get('project',''))
-        emit(dict(t='started',**profile, text=job['text'], files=job.get('files',[]), model=job.get('model'), effort=job.get('effort')),uid,True)
-        spawn(uid,job)
+        emit(dict(t='started',runId=active[uid]['runId'],**profile, text=job['text'], files=job.get('files',[]), model=job.get('model'), effort=job.get('effort')),uid,True)
+        try:spawn(uid,job)
+        except OSError:
+            finish(uid,dict(t='error',text='无法启动任务进程'))
+            return
     status()
 
 def finish(uid, data):
@@ -101,20 +104,21 @@ def finish(uid, data):
         data = dict(t='stopped')
     if data['t']!='end':
         waiting.pop(uid,None)
-    emit(dict(data,qid=run['qid']),uid,True)
+    emit(dict(data,qid=run['qid'],runId=run['runId']),uid,True)
     schedule()
 
 def dispatch(uid,request,ok):
     run=active[uid]
     n=request['n']
-    if ok and run['root'] and not run['viaTermux'] and request.get('kind')=='terminal':
+    use_termux=run['dual'] and (request.get('route')=='termux' or client is None)
+    if ok and run['root'] and not run['viaTermux'] and not use_termux and request.get('kind')=='terminal':
         if client is None:
             finish(uid,dict(t='error',text='Root 通道已断开，命令未执行'))
             return
         run.setdefault('inflight',[]).append(n)
         emit(dict(t='rootExec',qid=run['qid'],runId=run['runId'],n=n,text=request['text']),uid)
     else:
-        write(workers[uid][0],dict(t='answer',n=n,ok=ok))
+        write(workers[uid][0],dict(t='answer',n=n,ok=ok,useTermux=use_termux))
     status()
 
 def command(d):
@@ -123,6 +127,8 @@ def command(d):
     uid = d.get('uid','')
     if t=='ack':
         journal.pop(d.get('serial'),None)
+    elif t=='status':
+        status()
     elif t=='sync':
         emit(dict(t='ready'))
         if catalog:
@@ -140,13 +146,17 @@ def command(d):
         emit(dict(t='notice',text='请先停止运行中的任务'))
     elif t in ('send','compact'):
         if not uid or not uid.isalnum() or uid in ('ui','connect','meta'):
+            emit(dict(t='rejected',qid=d.get('qid'),text='对话标识无效'),uid)
+            status()
             return True
         jobs = waiting.setdefault(uid,[])
         if len(jobs)>=12:
-            emit(dict(t='notice',text='该对话队列已满'))
+            emit(dict(t='rejected',qid=d.get('qid'),text='该对话队列已满'),uid)
+            status()
         else:
             if uid in active and active[uid].get('thread'):d['thread']=active[uid]['thread']
             jobs.append(d)
+            emit(dict(t='accepted',qid=d.get('qid')),uid)
             schedule()
     elif t=='cancel':
         jobs=waiting.get(uid,[])
@@ -265,7 +275,10 @@ def main():
                     job=workers[uid][2]
                     workers[uid][2]=None
                     run['phase']='执行中'
-                    write(s,job)
+                    try:write(s,job)
+                    except OSError:
+                        finish(uid,dict(t='error',text='任务启动中断'))
+                        continue
                     status()
                 elif d['t']=='confirm':
                     if run['phase']=='停止中':
