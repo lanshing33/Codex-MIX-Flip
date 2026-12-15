@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.json.*;
 
 public class Runner extends Service {
+ private final RootShell rootShell=new RootShell(this);
  static volatile Runner current;
  static volatile Main screen;
  volatile Socket socket;
@@ -76,11 +77,11 @@ public class Runner extends Service {
   wm.addView(b,p);bubble=b;
  }
  void send(String json){
-  try{BufferedWriter w=writer;synchronized(w){w.write(json);w.newLine();w.flush();}}
+  try{JSONObject j=new JSONObject(json);rootShell.outgoing(j);json=j.toString();BufferedWriter w=writer;synchronized(w){w.write(json);w.newLine();w.flush();}}
   catch(Exception e){Main m=screen;if(m!=null)m.js("offline()");}
  }
  void closeLink(){try{if(listener!=null)listener.close();}catch(Exception ignored){}try{if(socket!=null)socket.close();}catch(Exception ignored){}writer=null;}
- public void onDestroy(){session++;closeLink();if(bubble!=null)toggle();current=null;super.onDestroy();}
+ public void onDestroy(){session++;rootShell.close();closeLink();if(bubble!=null)toggle();current=null;super.onDestroy();}
  void start(int count){
   String key=UUID.randomUUID().toString(),base="/data/data/com.termux/files/",k="com.termux.RUN_COMMAND_";
   String failure="连接已断开，点按重连";
@@ -101,6 +102,7 @@ public class Runner extends Service {
      socket=c;srv.close();c.setSoTimeout(0);writer=new BufferedWriter(new OutputStreamWriter(c.getOutputStream(),"UTF-8"));
      String line;while(count==session&&(line=in.readLine())!=null){
       JSONObject j=new JSONObject(line);
+      if(rootShell.incoming(j))continue;
       try{alert(j);}catch(Exception ignored){}
       Main m=screen;if(m==null)continue;
       if("download".equals(j.optString("t")))m.output(j.getString("name"),android.util.Base64.decode(j.getString("data"),2));

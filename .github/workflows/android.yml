@@ -22,9 +22,6 @@ jobs:
           fi
           bash build.sh
           sha256sum build/unsigned.apk
-          echo "::group::Portable unsigned build for offline signing"
-          base64 -w 640 build/unsigned.apk | sed 's/^/APK64:/'
-          echo "::endgroup::"
       - uses: actions/upload-artifact@v4
         with:
           name: Codex-MIX-Flip-unsigned

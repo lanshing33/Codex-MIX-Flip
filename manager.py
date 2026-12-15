@@ -88,8 +88,9 @@ def schedule():
         if paused or not jobs or uid in active or len(active) >= limit:
             continue
         job = jobs.pop(0)
-        active[uid] = dict(runId=uuid.uuid4().hex,started=int(time.time()*1000), phase='启动中', project=job.get('project',''))
-        emit(dict(t='started', text=job['text'], files=job.get('files',[]), model=job.get('model'), effort=job.get('effort')),uid,True)
+        profile=dict(viaTermux=job.get('viaTermux') is True and job.get('root') is True,root=job.get('root') is True and job['t']=='send',auto=job.get('auto') is True and job['t']=='send',qid=job.get('qid',''))
+        active[uid] = dict(**profile,runId=uuid.uuid4().hex,started=int(time.time()*1000), phase='启动中', project=job.get('project',''))
+        emit(dict(t='started',**profile, text=job['text'], files=job.get('files',[]), model=job.get('model'), effort=job.get('effort')),uid,True)
         spawn(uid,job)
     status()
 
@@ -100,8 +101,21 @@ def finish(uid, data):
         data = dict(t='stopped')
     if data['t']!='end':
         waiting.pop(uid,None)
-    emit(data,uid,True)
+    emit(dict(data,qid=run['qid']),uid,True)
     schedule()
+
+def dispatch(uid,request,ok):
+    run=active[uid]
+    n=request['n']
+    if ok and run['root'] and not run['viaTermux'] and request.get('kind')=='terminal':
+        if client is None:
+            finish(uid,dict(t='error',text='Root 通道已断开，命令未执行'))
+            return
+        run.setdefault('inflight',[]).append(n)
+        emit(dict(t='rootExec',qid=run['qid'],runId=run['runId'],n=n,text=request['text']),uid)
+    else:
+        write(workers[uid][0],dict(t='answer',n=n,ok=ok))
+    status()
 
 def command(d):
     global paused
@@ -138,6 +152,11 @@ def command(d):
         jobs=waiting.get(uid,[])
         waiting[uid]=[j for j in jobs if j.get('qid')!=d.get('qid')]
         status()
+    elif t=='rootResult':
+        run=active.get(uid)
+        if run and run['root'] and d.get('runId')==run['runId'] and d.get('n') in run.get('inflight',[]) and run['phase']!='停止中':
+            run['inflight'].remove(d['n'])
+            write(workers[uid][0],d)
     elif t in ('stop','answer','steer'):
         if uid in active:
             run=active[uid]
@@ -156,8 +175,11 @@ def command(d):
                 if not any(p['n']==d.get('n') for p in run.get('pending',[])):
                     status()
                     return True
+                request=next(p for p in run['pending'] if p['n']==d['n'])
                 run['pending']=[p for p in run.get('pending',[]) if p['n']!=d['n']]
                 run['phase']='等待确认' if run['pending'] else '执行中'
+                dispatch(uid,request,d.get('ok') is True)
+                return True
             elif workers[uid][2] is not None:
                 emit(dict(t='notice',text='启动中，请稍后再引导'))
                 return True
@@ -203,6 +225,9 @@ def main():
                 if client:
                     try:client.shutdown(socket.SHUT_RDWR)
                     except OSError:pass
+                for uid in list(active):
+                    if active[uid].get('inflight'):
+                        finish(uid,dict(t='error',text='Root 命令执行期间连接中断，请核实执行结果。'))
                 client=s
                 emit(dict(t='hello'))
             elif source=='ui':
@@ -210,6 +235,9 @@ def main():
                     continue
                 if d is None:
                     client=None
+                    for uid in list(active):
+                        if active[uid].get('inflight'):
+                            finish(uid,dict(t='error',text='Root 命令连接中断，未自动重试'))
                 else:
                     try:
                         if not command(d):
@@ -240,6 +268,13 @@ def main():
                     write(s,job)
                     status()
                 elif d['t']=='confirm':
+                    if run['phase']=='停止中':
+                        dispatch(uid,d,False)
+                        continue
+                    if run['auto'] and d.get('kind') in ('terminal','operation'):
+                        emit(dict(t='autoLog',root=run['root'] and d['kind']=='terminal',text=d['text']),uid,True)
+                        dispatch(uid,d,True)
+                        continue
                     run.setdefault('pending',[]).append(d)
                     run['phase']='等待确认'
                     status()

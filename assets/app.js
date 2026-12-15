@@ -5,7 +5,7 @@ function icon(n){return '<svg viewBox="0 0 24 24"><path d="'+paths[n]+'"/></svg>
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)));
 let sessions=JSON.parse(Phone.history()||localStorage.sessions||'[]'),cur=sessions[0]||{messages:[]},online=false,busy=false,pending=[],elements=new Map();
 function save(){try{Phone.storeHistory(JSON.stringify(sessions))}catch{$('#foot').textContent='本机历史记录空间已满'}}
-function update(){controls();paint();
+function update(){controls();paint();paintAccess();
  send.innerHTML=icon(busy?'stop':'send');send.disabled=!online;send.setAttribute('aria-label',busy?'停止':'发送');
  $('#actions').hidden=!busy;
  state.textContent=online?(busy?(runs[cur.uid]?.phase||'排队中'):(Object.keys(runs).length?'运行 '+Object.keys(runs).length:'已就绪')):'点击重连';
@@ -53,8 +53,8 @@ function draw(m){
  decorate(e,m);if(m.role==='ai'){let b=document.createElement('button');b.className='copy';b.innerHTML=icon('copy')+'复制';b.onclick=()=>Phone.copy(m.text);chat.append(b);format(e,m.text)}
 }
 function add(role,text,extra={}){let m={role,text,...extra};cur.messages.push(m);draw(m);save();if(role==='user'||main.scrollHeight-main.clientHeight-main.scrollTop<230)scroll();return m}
-function show(x){modal.close();cur=x;remember();syncCurrent();input.value=cur.draft||'';sizeInput();elements.clear();chat.replaceChildren();cur.messages.forEach(draw);update();scroll()}
+function show(x){clearAccess();modal.close();cur=x;remember();syncCurrent();input.value=cur.draft||'';sizeInput();elements.clear();chat.replaceChildren();cur.messages.forEach(draw);update();scroll()}
 function transmit(data){Phone.send(JSON.stringify({uid:cur.uid,...data}))}
 function confirmNext(){if(!pending.length)return;modal.dataset.run=pending[0].runId;let d=pending[0];$('#title').textContent=d.label;$('#command').textContent=d.text;modal.showModal()}
-function decide(ok){let d=pending.shift();if(!d)return;modal.close();add('log',d.text,{label:ok?'已允许 · '+d.label:'已拒绝'});transmit({t:'answer',runId:d.runId,n:d.n,ok});}
+function decide(ok){let d=pending.shift();if(!d)return;modal.close();add('log',d.text,{label:ok?'已允许 · '+d.label:'已拒绝'});transmit({t:'answer',runId:d.runId,n:d.n,approvedCommand:d.kind==='terminal'?d.text:undefined,ok});}
 $('#deny').onclick=()=>decide(false);$('#yes').onclick=()=>decide(true);modal.oncancel=e=>{e.preventDefault();decide(false)};

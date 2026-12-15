@@ -72,10 +72,11 @@ function prefs(){
  group('外观','theme',[['','跟随系统'],['light','浅色'],['dark','深色']],'');
  group('对话字号','font',[[14,'小'],[16,'标准'],[18,'大'],[20,'特大']],16);
  group('回车键','enter',[[false,'换行'],[true,'发送']],false);
- el(inside,'p','按 Ctrl + Enter 发送，Shift + Enter 换行。');el(inside,'small','Codex 终端 1.0 · 本机 Termux')
+ el(inside,'p','按 Ctrl + Enter 发送，Shift + Enter 换行。');el(inside,'small','Codex 终端 1.1 · 本机 Termux')
 }
 function menu(){
  openSheet('更多');
+ entry('权限与执行',accessMenu,'tune',profileName(nextAccess));
  entry('运行管理',dashboard,'terminal',Object.keys(runs).length+' 个运行中');
  entry('语音与系统集成',systemMenu,'prefs');
  if(cur.thread&&!busy&&online)entry('压缩当前上下文',()=>question('压缩上下文','保留本机消息，交由 Codex 总结当前线程。','压缩',()=>request('compact',{text:'压缩上下文',thread:cur.thread})), 'tune');
@@ -146,7 +147,7 @@ function submit(text,files=[],retry=false){
  let cfg=chosen();if(!retry){cur.files=[];cur.draft='';input.value='';sizeInput()}
  input.blur();text=text||'请查看附件并简要说明内容。';sessions=[cur,...sessions.filter(x=>x!==cur)];cur.updated=Date.now();cur.archived=false;
  if(cfg.model){cur.choice=cur.model=cfg.model;cur.level=cfg.effort}
- cur.sending=true;save();busy=true;update();request('send',{text,files,thread:cur.thread,qid:unique(),...cfg})
+ const access=takeAccess();cur.sending=true;save();busy=true;update();request('send',{text,files,thread:cur.thread,qid:unique(),...cfg,...access})
 }
 $('#query').oninput=historyList;$('#history').onclick=()=>{archived=false;$('#query').value='';historyList();drawer.showModal();$('#close').focus()};
 $('#new').onclick=()=>blank();$('#close').onclick=()=>drawer.close();$('#more').onclick=menu;$('#attach').onclick=addFile;

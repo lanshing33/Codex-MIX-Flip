@@ -37,8 +37,8 @@ function dashboard(){
  for(const x of sessions.filter(isRunning)){
   const run=runs[x.uid],jobs=queues[x.uid]||[];
   entry(run?titleOf(x):jobs[0]?.text.slice(0,42)||titleOf(x),()=>{sheet.close();show(x)},'terminal',run?.phase||'排队中');
-  el(inside,'small',projectName(x)+' · '+(run?Math.floor((Date.now()-run.started)/1000)+' 秒 · ':'')+jobs.length+' 条排队');
-  for(const j of jobs)entry(j.text.slice(0,46),()=>transmit({t:'cancel',qid:j.qid,uid:x.uid}),'close','取消排队');
+  el(inside,'small',projectName(x)+' · '+profileName(run||jobs[0])+' · '+(run?Math.floor((Date.now()-run.started)/1000)+' 秒 · ':'')+jobs.length+' 条排队');
+  for(const j of jobs)entry(profileName(j)+' · '+j.text.slice(0,46),()=>transmit({t:'cancel',qid:j.qid,uid:x.uid}),'close','取消排队');
   if(run)entry('停止此任务',()=>stopRun(x),'stop')
  }
  if(!count)el(inside,'p',paused?'已暂停派发，恢复后继续。':'当前没有运行中的任务');
@@ -58,7 +58,7 @@ function systemMenu(){
 function enqueue(){
  const text=input.value.trim();if(!text||!online)return;
  if((queues[cur.uid]?.length||0)>=12)return notice('排队已满');
- request('send',{text,thread:cur.thread,qid:unique(),...chosen()});fill('')
+ request('send',{text,thread:cur.thread,qid:unique(),...chosen(),...takeAccess()});paintAccess();fill('')
 }
 $('#enqueue').onclick=enqueue;$('#tasks').onclick=dashboard;
 $('#steer').onclick=()=>{if(input.value.trim()&&runs[cur.uid])request('steer',{runId:runs[cur.uid].runId,text:input.value.trim()})};
@@ -93,12 +93,13 @@ function receive(d){
  const ack=()=>{if(d.serial)transmit({t:'ack',serial:d.serial})};
  if(!x||x.seen?.includes(d.serial)){ack();return}
  const log=(role,text,fields={})=>{const m={role,text,...fields};x.messages.push(m);if(x===cur)draw(m);return m};
- if(d.t==='started'){delete x.sending;x.outcome='';log('user',d.text,{files:d.files});if(x===cur)scroll()}
+ if(d.t==='started'){delete x.sending;x.outcome='';log('user',d.text,{files:d.files});if(d.root||d.auto)log('log','本轮授权 · '+profileName(d),{label:profileName(d)});if(x===cur)scroll()}
  if(d.t==='thread'){x.thread=d.id;x.model=d.model}
  if(d.t==='tokens')x.tokens=d.usage;
  if(d.t==='notice')notice(d.text);
  if(d.t==='steered'){log('user',d.text);if(x===cur&&input.value.trim()===d.text)fill('')}
  if(d.t==='routed')log('log',d.model,{label:'本次实际模型'});
+ if(d.t==='autoLog')log('log',d.text,{label:d.root?'Root · 自动执行':'自动执行'});
  if(d.t==='output')log('log',d.text,{label:'执行结果'});
  if(d.t==='message'||d.t==='delta'){
   let stick=main.scrollHeight-main.clientHeight-main.scrollTop<120;

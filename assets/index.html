@@ -61,6 +61,14 @@ article{font-size:var(--font,16px)}article.user{margin-bottom:2px}article.user s
  #sheet,#drawer{padding:0 9px 9px}dialog{padding:12px}dialog nav{gap:4px}dialog nav button{padding:0 8px}
 }
 @media(max-height:320px){header{padding:0 5px}#controls,#foot{display:none}header button{min-height:32px}footer{padding:2px 5px}#actions{overflow:auto}}
+#controls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px}
+#controls button{flex-shrink:0;padding:0 9px}
+#controls #access{background:var(--soft);color:var(--ink);font-weight:550}
+#controls #access.raised{background:#ffcda6;color:#4b2700}
+#inside .chosen{background:var(--soft);color:var(--ink);border-radius:18px}
+#inside .yes{margin-top:14px}#actions{overflow:auto}#actions button{white-space:nowrap;flex-shrink:0}
+@media(max-width:400px){#controls svg{display:none}#controls button{font-size:12px;padding:0 7px}}
+@media(max-width:300px){#controls button{min-width:0;min-height:31px}#controls #models{max-width:98px}#controls #models span{overflow:hidden;text-overflow:ellipsis}#inside .entry{padding-inline:7px;gap:6px;font-size:14px}#inside .entry small{font-size:11px}}
 </style>
 <header><button id="history" data-i="menu" aria-label="历史对话"></button><strong>Codex</strong><button id="state">连接中</button><button id="new" data-i="new" aria-label="新对话"></button><button id="more" aria-label="更多"></button></header>
 <main><section id="welcome"><div id="symbol" data-i="terminal"></div><h1>想完成什么任务？</h1><button id="project"></button><aside>
@@ -68,8 +76,8 @@ article{font-size:var(--font,16px)}article.user{margin-bottom:2px}article.user s
 <button data-i="code" data-q="请帮我写一个脚本，功能是">编写脚本</button>
 <button data-i="check" data-q="请检查 Python、Node.js 和 Git 的版本，简短汇报结果。">检查开发环境</button>
 </aside></section><section id="chat"></section></main>
-<button id="bottom" hidden aria-label="回到底部">↓</button><footer><div id="files"></div><div id="foot"></div><div id="controls"><button id="models" aria-label="切换模型">模型</button><button id="efforts" aria-label="思考强度">思考强度</button><button id="quota" aria-label="额度和用量">用量</button></div><div id="actions" hidden><button id="enqueue">排队发送</button><button id="steer">立即引导</button><button id="tasks">管理</button></div><form><button type="button" id="attach" aria-label="添加附件"></button><textarea id="input" rows="1" maxlength="16000" placeholder="给 Codex 发消息"></textarea><button type="button" id="voice" aria-label="语音输入">语音</button><button id="send" aria-label="发送" disabled></button></form></footer>
+<button id="bottom" hidden aria-label="回到底部">↓</button><footer><div id="files"></div><div id="foot"></div><div id="controls"><button id="access">普通 · 逐次确认</button><button id="models" aria-label="切换模型">模型</button><button id="efforts" aria-label="思考强度">思考强度</button><button id="quota" aria-label="额度和用量">用量</button></div><div id="actions" hidden><button id="enqueue">排队发送</button><button id="steer">立即引导</button><button id="tasks">管理</button></div><form><button type="button" id="attach" aria-label="添加附件"></button><textarea id="input" rows="1" maxlength="16000" placeholder="给 Codex 发消息"></textarea><button type="button" id="voice" aria-label="语音输入">语音</button><button id="send" aria-label="发送" disabled></button></form></footer>
 <dialog id="drawer"><nav><strong>历史对话</strong><button id="close" data-i="close" aria-label="关闭"></button></nav><input id="query" placeholder="搜索对话内容" type="search"><nav id="filters"><button>对话</button><button>归档</button></nav><div id="list"></div></dialog>
 <dialog id="panel"><nav><strong id="heading"></strong><button id="refresh" aria-label="刷新"></button><button id="dismiss" data-i="close" aria-label="关闭"></button></nav><div id="body"></div></dialog>
-<dialog id="approve"><strong id="title"></strong><pre id="command"></pre><p>在手机的 Termux 环境中执行</p><nav><button id="deny">拒绝</button><button class="yes" id="yes">允许一次</button></nav></dialog>
-<dialog id="sheet"><nav><button id="prev" aria-label="上一级">‹</button><strong id="caption"></strong><button id="shut" data-i="close" aria-label="关闭"></button></nav><div id="inside"></div></dialog><script src="app.js"></script><script src="controls.js"></script><script src="extras.js"></script><script src="runtime.js"></script></html>
+<dialog id="approve"><strong id="title"></strong><pre id="command"></pre><p>请核对执行身份和操作内容</p><nav><button id="deny">拒绝</button><button class="yes" id="yes">允许一次</button></nav></dialog>
+<dialog id="sheet"><nav><button id="prev" aria-label="上一级">‹</button><strong id="caption"></strong><button id="shut" data-i="close" aria-label="关闭"></button></nav><div id="inside"></div></dialog><script src="app.js"></script><script src="controls.js"></script><script src="extras.js"></script><script src="access.js"></script><script src="runtime.js"></script></html>

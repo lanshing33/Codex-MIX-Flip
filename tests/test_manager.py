@@ -56,7 +56,7 @@ for line in sys.stdin:
         send('pause',paused=False)
         first=wait('started')
         send('ack',serial=first['serial'])
-        wait('runs',lambda d:d['runs']['a'].get('pending'))
+        wait('runs',lambda d:d['runs'].get('a',{}).get('pending'))
         send('send',text='next',qid='2')
         send('send','b',text='parallel')
         runs=wait('runs',lambda d:len(d['runs'])==2 and d['queues']['a'])['runs']
@@ -72,15 +72,42 @@ for line in sys.stdin:
         assert '退出码 0' in wait('output')['text']
         wait('end')
         assert wait('started')['text']=='next'
-        current=wait('runs',lambda d:d['runs']['a'].get('pending'))['runs']['a']
+        current=wait('runs',lambda d:d['runs'].get('a',{}).get('pending'))['runs']['a']
         send('answer',n=90,ok=True,runId=runs['a']['runId'])
         assert wait('runs')['runs']['a']['pending']
         send('answer',n=90,ok=False,runId=current['runId'])
         wait('end')
         send('compact',thread='test',text='compact')
         wait('end')
+        send('send',text='automatic',auto=True,qid='auto')
+        assert wait('autoLog')['text']=='pwd'
+        assert '退出码 0' in wait('output')['text']
+        wait('end')
+        for auto in (False,True):
+            send('send',text='mock root',auto=auto,root=True,qid='qa')
+            if not auto:
+                r=wait('runs',lambda d:d['runs'].get('a',{}).get('pending'))['runs']['a']
+                assert r['pending'][0]['kind']=='terminal'
+                send('answer',n=90,ok=True,runId=r['runId'])
+            else:
+                assert wait('autoLog')['root']
+            req=wait('rootExec')
+            assert req['text']=='pwd' and req['qid']=='qa'
+            send('rootResult',n=90,runId='stale',authorized=True,code=0,text='ignored')
+            send('rootResult',n=90,runId=req['runId'],authorized=True,code=0,text='verified')
+            assert 'verified' in wait('output')['text']
+            wait('end')
+        send('send',text='no authorization',auto=True,root=True,qid='reject')
+        req=wait('rootExec')
+        send('rootResult',n=90,runId=req['runId'],authorized=False,code=1,text='denied')
+        assert '授权失败' in wait('error')['text']
+        send('send',text='ordinary again')
+        r=wait('runs',lambda d:d['runs'].get('a',{}).get('pending'))['runs']['a']
+        assert not r['root'] and not r['auto']
+        send('answer',n=90,ok=False,runId=r['runId'])
+        wait('end')
         send('exit')
         assert p.wait(timeout=5)==0
-        print('PASS parallel queue reconnect approvals steer stop compact exit')
+        print('PASS parallel queue reconnect approvals steer stop compact auto simulated-root denial reset exit')
     finally:
         if p.poll() is None:p.terminate()
