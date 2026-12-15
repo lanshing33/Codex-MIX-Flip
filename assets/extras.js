@@ -72,7 +72,7 @@ function prefs(){
  group('外观','theme',[['','跟随系统'],['light','浅色'],['dark','深色']],'');
  group('对话字号','font',[[14,'小'],[16,'标准'],[18,'大'],[20,'特大']],16);
  group('回车键','enter',[[false,'换行'],[true,'发送']],false);
- el(inside,'p','按 Ctrl + Enter 发送，Shift + Enter 换行。');el(inside,'small','Codex 终端 1.1 · 本机 Termux')
+ el(inside,'p','按 Ctrl + Enter 发送，Shift + Enter 换行。');el(inside,'small','Codex 终端 1.1.1 · 本机 Termux')
 }
 function menu(){
  openSheet('更多');

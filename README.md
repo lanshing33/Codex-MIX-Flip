@@ -1,12 +1,12 @@
-# Codex MIX Flip 1.1
+# Codex MIX Flip 1.1.1
 
-独立 Android 客户端，连接运行在本机 Termux 的 Codex CLI。界面为简体中文。面向 Android 11 及以上系统，在小米 MIX Flip 上开发。本版 versionCode 为 6，以便相同签名的旧测试版覆盖升级。
+独立 Android 客户端，连接运行在本机 Termux 的 Codex CLI。界面为简体中文。面向 Android 11 及以上系统，在小米 MIX Flip 上开发。本版 versionCode 为 7，以便相同签名的旧测试版覆盖升级。
 
 ## 使用
 
 输入栏上方点「普通 · 逐次确认」选择下一条消息的执行身份与审批方式。切换会话或发送后复位。重新生成和排队各自使用单独的选择。运行管理会显示每个任务的权限。
 
-- 普通身份用 Termux Bash。选 Root 时，仅 phone_terminal 命令按次调用系统 su 和系统 shell。「Root · Termux」使用 Termux 已有授权，「Root 超级用户」由 Android 客户端单独请求授权，请在超级用户管理器中选择对应应用。无授权会明确失败。普通模式不会主动提权，若 Termux 已有 su 权限，普通模式也可能通过其他命令获得该权限。建议仅给必要的应用授权。Root 创建的文件可能需要恢复普通用户所有权。
+- 普通身份用 Termux Bash。「Root 超级用户」在 su 支持 --mount-master 时使用全局挂载视图，挂载操作可能影响全系统。按当前 Android 用户进入 Termux 项目，目录不可用时停止执行。选 Root 时，仅 phone_terminal 命令按次调用系统 su 和系统 shell。「Root · Termux」使用 Termux 已有授权，「Root 超级用户」由 Android 客户端单独请求授权，请在超级用户管理器中选择对应应用。无授权会明确失败。普通模式不会主动提权，若 Termux 已有 su 权限，普通模式也可能通过其他命令获得该权限。建议仅给必要的应用授权。Root 创建的文件可能需要恢复普通用户所有权。
 - 全自动会批准本轮终端命令、CLI 命令和文件请求，命令内容记入对话。外部服务的登录和交互仍交由本人处理。Root 加全自动具有系统读写能力，须特别留意不可信的文件与网页。停止不会撤销已执行的更改。结束进程或失去连接后，已启动的系统子进程可能继续运行。
 - 外屏在 MIX Flip 国行 OS4 上通过设备端窗口兼容规则接入。首次配置后进入系统设置 → 外屏 → 外屏应用添加 Codex 终端。规则仅针对 local.cx.mobile，随系统版本可能变化。参见 [MixFlipTool](https://github.com/parallelcc/MixFlipTool) 的兼容性研究，项目未打包该工具或模块。
 

@@ -17,6 +17,8 @@ jobs:
         run: |
           for script in assets/*.js; do node --check "$script"; done
           python3 tests/test_manager.py
+          javac -d "$RUNNER_TEMP" RootWorkspace.java tests/RootWorkspaceTest.java
+          java -cp "$RUNNER_TEMP" local.cx.mobile.RootWorkspaceTest
           if [[ ! -e "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi

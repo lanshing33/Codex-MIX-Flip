@@ -76,17 +76,16 @@ final class RootShell {
  private void execute(String key,Grant g,JSONObject task,String cmd){
   java.lang.Process p=null;ScheduledFuture<?> timeout=null;
   try{
-   String path="/data/data/com.termux/files/home/work";
-   if(!g.project.isEmpty())for(String part:g.project.split("/")){
-    if(part.isEmpty()||part.startsWith(".")||part.indexOf(0)>=0)throw new IOException();
-    path+="/"+part;
-   }
    String marker=UUID.randomUUID().toString();
-   String script="if [ \"$(/system/bin/id -u)\" != 0 ]; then exit 126; fi\n"+
-     "echo "+marker+"\numask 077\ncd '"+path.replace("'","'\\''")+"' || exit 125\n"+cmd;
+   int user=android.os.Process.myUid()/100000;
+   String script=RootWorkspace.script(user,g.project,marker,cmd);
    synchronized(this){
     if(grants.get(key)!=g)return;
-    p=new ProcessBuilder("su","-c",script).redirectErrorStream(true).start();g.active=p;
+    // Select the mount namespace before execution. Never replay a failed command.
+    String launch="case \"$(su -h 2>&1)\" in *--mount-master*) exec su -M -c \"$1\";; "+
+        "*) exec su -c \"$1\";; esac";
+    p=new ProcessBuilder("/system/bin/sh","-c",launch,"codex-root",script)
+        .redirectErrorStream(true).start();g.active=p;
    }
    final java.lang.Process child=p;
    timeout=timer.schedule(()->child.destroyForcibly(),120,TimeUnit.SECONDS);
